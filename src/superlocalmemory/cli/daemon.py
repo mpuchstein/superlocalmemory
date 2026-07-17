@@ -267,6 +267,17 @@ def daemon_request(
         if capability is not None:
             headers["X-SLM-Daemon-Capability"] = capability
             headers["X-SLM-Target-Instance"] = descriptor.instance_id
+        # When API-key auth is configured, the write gate (check_api_key with
+        # is_write=True) applies to EVERY client including this owned-daemon
+        # client — there is no loopback exemption on the REST write path. Read
+        # the same key the server checks so write-through requests (/remember)
+        # don't 401 into a silent None → "canonical daemon unavailable".
+        try:
+            api_key = state_path("api_key").read_text(encoding="utf-8").strip()
+            if api_key:
+                headers["X-SLM-API-Key"] = api_key
+        except OSError:
+            pass
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         resp = urllib.request.urlopen(req, timeout=timeout_seconds)
         return json.loads(resp.read().decode())
